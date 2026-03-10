@@ -1,0 +1,316 @@
+---
+title: Voice Assignment
+description: 'How synthetic voices are assigned to users'
+---
+
+## Overview
+
+Alterline supports **up to 4 different synthetic voices** to add variety while maintaining anonymity. Each user is automatically assigned one voice when they connect.
+
+## Available Voices
+
+| Voice # | Profile | Voice ID | Gender | Accent |
+|---------|---------|----------|--------|--------|
+| 1 | Classy British Man | `a0e99841-438c-4a64-b679-ae501e7d6091` | Male | British |
+| 2 | Friendly Woman | `79a125e8-cd45-4c13-8a67-188112f4dd22` | Female | American |
+| 3 | Pleasant Man | `694f9389-aac1-45b6-b726-9d9369183238` | Male | American |
+| 4 | Professional Woman | `fb26447f-308b-471e-8b00-8e9f04284eb5` | Female | American |
+
+<Info>
+Voice IDs are from Cartesia Sonic 3 TTS service.
+</Info>
+
+## Assignment Algorithm
+
+Voices are assigned using **round-robin** distribution:
+
+```python
+# First 4 users get different voices
+User 1 → Voice 1 (Classy British Man)
+User 2 → Voice 2 (Friendly Woman)
+User 3 → Voice 3 (Pleasant Man)
+User 4 → Voice 4 (Professional Woman)
+
+# Then cycle repeats
+User 5 → Voice 1 (Classy British Man)
+User 6 → Voice 2 (Friendly Woman)
+...
+```
+
+## Assignment Properties
+
+<CardGroup cols={2}>
+  <Card title="Consistent" icon="check">
+    Same user gets same voice across reconnections
+  </Card>
+  <Card title="Distributed" icon="shuffle">
+    Evenly distributed across available voices
+  </Card>
+  <Card title="Anonymous" icon="mask">
+    Voice doesn't reveal user identity
+  </Card>
+  <Card title="Persistent" icon="link">
+    Voice assignment persists for session
+  </Card>
+</CardGroup>
+
+## How It Works
+
+### Initial Assignment
+
+When a user first connects:
+
+1. Server checks if user had a voice before
+2. If not, assigns next voice in rotation
+3. Stores assignment for session
+4. Returns `voice_id` in connect response
+
+```json
+{
+  "user_id": "alice",
+  "voice_id": "a0e99841-438c-4a64-b679-ae501e7d6091",
+  ...
+}
+```
+
+### Reconnection
+
+If user disconnects and reconnects:
+
+```python
+# Alice connects
+POST /api/users/connect {"user_id": "alice"}
+# Assigned: Voice 1
+
+# Alice disconnects
+POST /api/users/alice/disconnect
+
+# Alice reconnects
+POST /api/users/connect {"user_id": "alice"}
+# Gets: Voice 1 again (same as before)
+```
+
+### Voice Pool Management
+
+```python
+# In user_manager.py
+self.available_voices = [
+    "a0e99841-438c-4a64-b679-ae501e7d6091",  # Voice 1
+    "79a125e8-cd45-4c13-8a67-188112f4dd22",  # Voice 2
+    "694f9389-aac1-45b6-b726-9d9369183238",  # Voice 3
+    "fb26447f-308b-471e-8b00-8e9f04284eb5",  # Voice 4
+]
+
+self.voice_index = 0  # Current position in round-robin
+```
+
+## Customizing Voices
+
+### Using Different Voices
+
+To use different Cartesia voices, modify `user_manager.py`:
+
+```python
+# In UserManager.__init__()
+self.available_voices = [
+    "your-voice-id-1",
+    "your-voice-id-2",
+    "your-voice-id-3",
+    "your-voice-id-4",
+]
+```
+
+<Tip>
+Browse available voices at [Cartesia Voice Library](https://play.cartesia.ai/library)
+</Tip>
+
+### Adding More Voices
+
+Add more voices to increase variety:
+
+```python
+self.available_voices = [
+    "voice-id-1",
+    "voice-id-2",
+    "voice-id-3",
+    "voice-id-4",
+    "voice-id-5",  # Add more
+    "voice-id-6",
+    "voice-id-7",
+    "voice-id-8",
+]
+```
+
+Now supports 8 different voices!
+
+### Single Voice Mode
+
+Use only one voice for all users:
+
+```python
+self.available_voices = [
+    "a0e99841-438c-4a64-b679-ae501e7d6091"
+]
+```
+
+Everyone gets the same voice.
+
+## Voice Information
+
+### In Connect Response
+
+```json
+{
+  "user_id": "alice",
+  "voice_id": "a0e99841-438c-4a64-b679-ae501e7d6091",
+  ...
+}
+```
+
+### Query Active Voice
+
+```python
+# Get user's current voice
+GET /api/users
+
+{
+  "users": [
+    {
+      "user_id": "alice",
+      "voice_id": "a0e99841-438c-4a64-b679-ae501e7d6091",
+      ...
+    }
+  ]
+}
+```
+
+## Voice Distribution Example
+
+With 4 voices and 10 users:
+
+| User | Assigned Voice |
+|------|----------------|
+| alice | Voice 1 (Classy British Man) |
+| bob | Voice 2 (Friendly Woman) |
+| charlie | Voice 3 (Pleasant Man) |
+| diana | Voice 4 (Professional Woman) |
+| eve | Voice 1 (Classy British Man) |
+| frank | Voice 2 (Friendly Woman) |
+| grace | Voice 3 (Pleasant Man) |
+| henry | Voice 4 (Professional Woman) |
+| ivan | Voice 1 (Classy British Man) |
+| jane | Voice 2 (Friendly Woman) |
+
+Result: Even distribution across all voices.
+
+## Privacy Considerations
+
+### What Voice Assignment Reveals
+
+<AccordionGroup>
+  <Accordion title="✅ Does NOT reveal identity">
+    Multiple users share the same voice. Hearing "Voice 1" doesn't tell you who's speaking.
+  </Accordion>
+  
+  <Accordion title="✅ Does NOT reveal connection order">
+    Voices are assigned cyclically, not sequentially by time.
+  </Accordion>
+  
+  <Accordion title="⚠️ CAN distinguish speakers">
+    Different voices let listeners know "this is person A vs person B."
+  </Accordion>
+  
+  <Accordion title="⚠️ Persistent across session">
+    Same user keeps same voice. This provides consistency but could aid tracking.
+  </Accordion>
+</AccordionGroup>
+
+### Maximizing Anonymity
+
+For maximum anonymity:
+
+1. **Use single voice**: Everyone sounds identical
+2. **Rotate voices**: Change voice on each reconnection
+3. **Random assignment**: Don't use round-robin
+
+Example random assignment:
+
+```python
+import random
+
+def assign_voice(self):
+    return random.choice(self.available_voices)
+```
+
+## Implementation Details
+
+### Code Location
+
+Voice assignment logic is in `utils/user_manager.py`:
+
+```python
+class UserManager:
+    def __init__(self):
+        self.available_voices = [...]
+        self.voice_index = 0
+        
+    def get_next_voice(self):
+        voice = self.available_voices[self.voice_index]
+        self.voice_index = (self.voice_index + 1) % len(self.available_voices)
+        return voice
+```
+
+### Thread Safety
+
+Voice assignment is thread-safe:
+
+```python
+with self.lock:
+    voice_id = self.get_next_voice()
+```
+
+Multiple concurrent connections get distinct voices.
+
+## Testing Voice Assignment
+
+### Test Round-Robin
+
+```bash
+# Connect 5 users
+for i in {1..5}; do
+  curl -X POST http://localhost:5000/api/users/connect \
+    -H "Content-Type: application/json" \
+    -d "{\"user_id\": \"user$i\"}"
+done
+
+# Check voice distribution
+curl http://localhost:5000/api/users | jq '.users[] | {user_id, voice_id}'
+```
+
+### Test Persistence
+
+```bash
+# Connect alice
+curl -X POST http://localhost:5000/api/users/connect \
+  -d '{"user_id": "alice"}' | jq .voice_id
+# Output: "a0e99841-438c-4a64-b679-ae501e7d6091"
+
+# Disconnect alice
+curl -X POST http://localhost:5000/api/users/alice/disconnect
+
+# Reconnect alice
+curl -X POST http://localhost:5000/api/users/connect \
+  -d '{"user_id": "alice"}' | jq .voice_id
+# Output: "a0e99841-438c-4a64-b679-ae501e7d6091" (same!)
+```
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="STT/TTS" icon="microphone-lines" href="/advanced/stt-tts">
+    Learn about speech processing
+  </Card>
+  <Card title="Bridge Agents" icon="robot" href="/architecture/bridge-agents">
+    How agents use voices
+  </Card>
+</CardGroup>

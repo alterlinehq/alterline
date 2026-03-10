@@ -1,0 +1,90 @@
+---
+title: Architecture
+description: 'How Alterline enforces voice anonymity through structural isolation'
+---
+
+## Core Principles
+
+Alterline uses a **bridge agent architecture** where anonymity is enforced at the infrastructure level — not by policy.
+
+<CardGroup cols={2}>
+  <Card title="One User Per Room" icon="1">
+    No room ever contains more than one human user
+  </Card>
+  <Card title="No Direct Subscription" icon="ban">
+    Users never subscribe to tracks from other users
+  </Card>
+  <Card title="Agent-Only Audio" icon="robot">
+    Only agents publish audible audio in any room
+  </Card>
+  <Card title="Text-Mediated" icon="message">
+    All cross-user communication passes through STT → TTS
+  </Card>
+</CardGroup>
+
+## How It Works
+
+```mermaid
+graph TB
+    subgraph "Room: user:alice"
+        A[Alice] -->|mic| AA[agent:alice home]
+        AB[agent:bob remote] -->|synthetic| A
+    end
+
+    subgraph "Room: user:bob"
+        B[Bob] -->|mic| BB[agent:bob home]
+        BA[agent:alice remote] -->|synthetic| B
+    end
+
+    AA -->|STT → text| BA
+    BB -->|STT → text| AB
+```
+
+1. Alice speaks in `user:alice` — her mic audio never leaves her room
+2. `agent:alice` (home) performs STT and gets a text transcript
+3. Text is forwarded to `agent:alice` (remote) in Bob's room
+4. Remote agent performs TTS and publishes synthetic audio
+5. Bob hears Alice's synthetic voice — never her real voice
+
+## Room & Token Structure
+
+Each agent gets a minimal-permission token:
+
+| Role | Room | `can_publish` | `can_subscribe` | Purpose |
+|------|------|--------------|----------------|---------|
+| Home agent | `user:alice` | ❌ | ✅ | Listen to mic only |
+| Remote agent | `user:bob` | ✅ | ❌ | Speak synthetic only |
+
+This means even if an agent is compromised, it cannot leak audio in either direction beyond its intended role.
+
+## Performance
+
+End-to-end latency breakdown:
+```
+Mic → STT processing → network → TTS generation → playback
+ 0ms     200–500ms       50ms      200–500ms         0ms
+                                           ≈ 500–1100ms total
+```
+
+Enable streaming mode (`streaming_mode=true`) to start TTS during speech rather than after sentence completion — cuts perceived latency significantly.
+
+## Comparison
+
+| Aspect | Traditional (shared room) | Alterline (bridge agents) |
+|--------|--------------------------|--------------------------|
+| Room structure | All users share one room | One private room per user |
+| Anonymity | Application-level policy | Structurally enforced |
+| Attack surface | Bypassable | Architecturally prevented |
+| Connections | O(N²) | O(N) |
+| Fault isolation | Single point of failure | Per-user isolation |
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="Security Model" icon="shield" href="/architecture/security">
+    Detailed security guarantees and attack analysis
+  </Card>
+  <Card title="Client Integration" icon="code" href="/client-integration/overview">
+    Build a client for Alterline
+  </Card>
+</CardGroup>

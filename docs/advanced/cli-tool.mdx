@@ -1,0 +1,261 @@
+---
+title: CLI Tool
+description: 'Command-line interface for testing Alterline'
+---
+
+## Overview
+
+Alterline includes a command-line tool (`alterline.py`) for testing voice anonymization without building a full client application.
+
+## Installation
+
+Dependencies are included in the main installation:
+
+```bash
+pipenv install
+pipenv shell
+```
+
+## Basic Usage
+
+```bash
+python alterline.py connect --user <user_id>
+```
+
+## Commands
+
+### Connect
+
+Connect to the system and join a voice session:
+
+<CodeGroup>
+
+```bash Basic Connection
+python alterline.py connect --user alice
+```
+
+```bash Echo Mode
+python alterline.py connect --user alice --echo
+```
+
+```bash Auto-generate User ID
+python alterline.py connect --echo
+```
+
+```bash Custom Server
+python alterline.py connect --user alice --server http://example.com:5000
+```
+
+</CodeGroup>
+
+### Options
+
+| Option | Short | Description | Default |
+|--------|-------|-------------|---------|
+| `--user` | `-u` | User ID | Auto-generated |
+| `--echo` | `-e` | Enable echo mode | False |
+| `--server` | `-s` | Server URL | http://localhost:5000 |
+
+## Features
+
+<CardGroup cols={2}>
+  <Card title="Microphone Capture" icon="microphone">
+    Automatic capture and streaming to agent
+  </Card>
+  <Card title="Audio Playback" icon="volume-high">
+    Real-time playback of synthetic voices
+  </Card>
+  <Card title="Echo Mode" icon="repeat">
+    Hear your own altered voice
+  </Card>
+  <Card title="Speaking Indicators" icon="waveform">
+    Visual feedback when participants speak
+  </Card>
+  <Card title="Participant Tracking" icon="users">
+    Monitor connections and disconnections
+  </Card>
+  <Card title="Agent Status" icon="robot">
+    Know when agents join and leave
+  </Card>
+</CardGroup>
+
+## Example Session
+
+```bash
+$ python alterline.py connect --user alice
+
+🚀 Alterline Voice Anonymization CLI
+════════════════════════════════════
+
+Connecting as: alice
+Server: http://localhost:5000
+
+✓ Connected successfully
+✓ Room: user:alice
+✓ Agent: agent:alice
+✓ Voice: Classy British Man
+✓ Peers: 2 (bob, charlie)
+
+🎤 Your microphone is active
+🔊 Listening for other participants...
+
+[10:30:15] agent:bob joined
+[10:30:15] 🔊 bob is speaking...
+[10:30:22] agent:charlie joined
+[10:30:30] 🎤 You are speaking...
+
+Press Ctrl+C to exit
+```
+
+## Echo Mode
+
+Test voice alteration by yourself:
+
+```bash
+$ python alterline.py connect --user solo --echo
+
+🚀 Alterline Voice Anonymization CLI
+════════════════════════════════════
+
+Echo Mode: ENABLED
+You will hear your own altered voice
+
+Connecting as: solo
+Server: http://localhost:5000
+
+✓ Connected successfully
+✓ Echo mode active
+
+🎤 Speak to hear your altered voice
+🔊 Listening for echo...
+
+[10:35:10] 🎤 You are speaking...
+[10:35:11] 🔊 Hearing your synthetic voice
+```
+
+**What happens in echo mode:**
+- 🎤 Your voice → Agent (STT)
+- 🔄 Agent processes (STT → TTS)
+- 🔊 You hear synthetic version
+- Perfect for solo testing
+
+## Multi-User Testing
+
+Test with multiple users in separate terminals:
+
+**Terminal 1 (Alice):**
+```bash
+python alterline.py connect --user alice
+```
+
+**Terminal 2 (Bob):**
+```bash
+python alterline.py connect --user bob
+```
+
+**Terminal 3 (Charlie):**
+```bash
+python alterline.py connect --user charlie
+```
+
+Now speak in any terminal and hear synthetic voices in others!
+
+## Display Information
+
+The CLI shows:
+
+- **Connection status**: Success/failure
+- **User identity**: Your user ID
+- **Private room**: Your room name
+- **Agent identity**: Your bridge agent
+- **Voice assignment**: Which synthetic voice you have
+- **Peer count**: Number of other users
+- **Agent connections**: When agents join/leave
+- **Speaking indicators**: Who's currently speaking
+- **Audio events**: Track subscriptions
+
+## Troubleshooting
+
+<AccordionGroup>
+  <Accordion title="No microphone detected">
+    Check:
+    - Microphone is connected
+    - Permissions granted
+    - Default audio device is set correctly
+    
+    Test microphone:
+    ```bash
+    python -c "import sounddevice; print(sounddevice.query_devices())"
+    ```
+  </Accordion>
+  
+  <Accordion title="No audio output">
+    Check:
+    - Speakers/headphones connected
+    - Volume is not muted
+    - Default output device is correct
+    
+    Test audio output:
+    ```bash
+    python -c "import sounddevice; sounddevice.play([0.1]*1000, 48000); sounddevice.wait()"
+    ```
+  </Accordion>
+  
+  <Accordion title="Connection failed">
+    Check:
+    - Server is running: `curl http://localhost:5000/`
+    - Network connectivity
+    - Firewall settings
+    - Server URL is correct
+  </Accordion>
+  
+  <Accordion title="Echo in echo mode">
+    This is expected! Echo mode lets you hear your altered voice.
+    
+    If you hear your RAW voice (not altered):
+    - Agent may not be working
+    - Check server logs
+    - Verify STT/TTS services are configured
+  </Accordion>
+</AccordionGroup>
+
+## Advanced Usage
+
+### Custom Server URL
+
+```bash
+# Production server
+python alterline.py connect --user alice --server https://alterline.example.com
+
+# Local development server on different port
+python alterline.py connect --user alice --server http://localhost:8080
+```
+
+### Automated Testing
+
+```bash
+# Script for automated testing
+for user in alice bob charlie; do
+  python alterline.py connect --user $user &
+done
+
+wait
+```
+
+### Debug Mode
+
+```bash
+# Enable verbose logging
+python alterline.py connect --user alice --debug
+```
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="Echo Mode Details" icon="repeat" href="/advanced/echo-mode">
+    Learn more about echo mode
+  </Card>
+  <Card title="Client Integration" icon="code" href="/client-integration/overview">
+    Build your own client
+  </Card>
+</CardGroup>

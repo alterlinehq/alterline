@@ -1,0 +1,215 @@
+---
+title: API Reference
+description: 'REST API for Alterline voice anonymization'
+---
+
+## Base URL
+
+```
+http://localhost:4001
+```
+
+## Conventions
+
+All request and response bodies are JSON. Errors always return `{"error": "message"}`.
+
+Optional authentication: include `"user_token": "..."` in request body when `AUTHENTICATION_URL` is configured.
+
+| Code | Meaning |
+|------|---------|
+| 400 | Bad request (invalid parameters) |
+| 403 | Forbidden (auth failed or line full) |
+| 404 | Not found |
+| 503 | Service draining (deployment in progress) |
+
+---
+
+## Users
+
+### `POST /api/users/connect`
+
+Connect a user and start their bridge agent.
+
+**Request:**
+```json
+{
+  "user_id": "alice",
+  "line_id": "abc123def",
+  "streaming_mode": true,
+  "connection_state": "connected",
+  "user_token": "optional"
+}
+```
+
+| Field | Required | Description |
+|-------|----------|-------------|
+| `user_id` | ✅ | Alphanumeric, 3–50 chars |
+| `line_id` | — | Line to join |
+| `streaming_mode` | — | Start TTS mid-speech (default `true`) |
+| `connection_state` | — | `"preview"` or `"connected"` (default `"connected"`) |
+
+**Response:**
+```json
+{
+  "user_id": "alice",
+  "room_name": "user:alice",
+  "token": "<livekit-jwt>",
+  "line_token": "<livekit-jwt>",
+  "livekit_url": "wss://...",
+  "voice_id": "a0e99841-...",
+  "line_id": "abc123def",
+  "peer_users": ["bob"],
+  "peer_count": 1
+}
+```
+
+Use `token` to publish your microphone to `room_name`. Use `line_token` to subscribe to synthetic audio in `line:{line_id}`.
+
+```bash
+curl -X POST http://localhost:4001/api/users/connect \
+  -H "Content-Type: application/json" \
+  -d '{"user_id": "alice", "line_id": "abc123def"}'
+```
+
+---
+
+### `POST /api/users/:user_id/disconnect`
+
+Stop a user's bridge agent and clean up.
+
+```bash
+curl -X POST http://localhost:4001/api/users/alice/disconnect
+```
+
+**Response:** `{"message": "Disconnected successfully", "user_id": "alice"}`
+
+---
+
+### `GET /api/users`
+
+List all active users.
+
+```bash
+curl http://localhost:4001/api/users
+```
+
+**Response:**
+```json
+{
+  "users": [
+    {"user_id": "alice", "room_name": "user:alice", "agent_running": true}
+  ],
+  "count": 1
+}
+```
+
+---
+
+### `GET /api/users/:user_id/peers`
+
+Get the list of users a given user can communicate with.
+
+```bash
+curl http://localhost:4001/api/users/alice/peers
+```
+
+**Response:** `{"user_id": "alice", "peers": ["bob"], "count": 1}`
+
+---
+
+## Lines
+
+### `POST /api/lines/create`
+
+Create a new line.
+
+**Request:**
+```json
+{
+  "user_id": "alice",
+  "room_duration_seconds": 3600,
+  "max_participants": 2,
+  "room_type": "rvc",
+  "client_stt": false
+}
+```
+
+**Response:**
+```json
+{
+  "line_id": "abc123def",
+  "creator": "alice",
+  "max_participants": 2,
+  "created_at": "2024-01-15T10:30:00Z"
+}
+```
+
+```bash
+curl -X POST http://localhost:4001/api/lines/create \
+  -H "Content-Type: application/json" \
+  -d '{"user_id": "alice", "max_participants": 4}'
+```
+
+---
+
+### `POST /api/lines/:line_id/join`
+
+Join an existing line. Users can only be in one line at a time — joining a new line automatically leaves the previous one.
+
+```bash
+curl -X POST http://localhost:4001/api/lines/abc123def/join \
+  -H "Content-Type: application/json" \
+  -d '{"user_id": "bob"}'
+```
+
+**Errors:** `404` line not found · `403` line is full
+
+---
+
+### `GET /api/lines/:line_id`
+
+Get info about a specific line.
+
+```bash
+curl http://localhost:4001/api/lines/abc123def
+```
+
+**Response:**
+```json
+{
+  "line_id": "abc123def",
+  "creator": "alice",
+  "users": ["alice", "bob"],
+  "max_participants": 4,
+  "created_at": "2024-01-15T10:30:00Z"
+}
+```
+
+---
+
+### `GET /api/lines`
+
+List all active lines.
+
+```bash
+curl http://localhost:4001/api/lines
+```
+
+**Response:** `{"lines": [...], "count": 2}`
+
+---
+
+## Typical Flow
+
+```bash
+# 1. Alice creates a line
+curl -X POST .../api/lines/create -d '{"user_id":"alice"}'
+# → {"line_id": "abc123def"}
+
+# 2. Bob joins
+curl -X POST .../api/lines/abc123def/join -d '{"user_id":"bob"}'
+
+# 3. Both connect
+curl -X POST .../api/users/connect -d '{"user_id":"alice","line_id":"abc123def"}'
+curl -X POST .../api/users/connect -d '{"user_id":"bob","line_id":"abc123def"}'
+```

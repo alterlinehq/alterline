@@ -1,0 +1,153 @@
+---
+title: Authentication
+description: 'Secure room creation with an external auth service'
+---
+
+<Info>
+Authentication is **optional**. Without it, all users can connect freely.
+</Info>
+
+## How It Works
+
+```mermaid
+flowchart TD
+    A[User calls /api/users/connect] --> B{AUTHENTICATION_URL set?}
+    B -->|No| C[Create room → 200]
+    B -->|Yes| D[POST to auth service]
+    D --> E{Response}
+    E -->|allowed: true| C
+    E -->|allowed: false or error| F[Deny → 403]
+```
+
+## Setup
+
+Add to `.env`:
+
+```env
+AUTHENTICATION_URL=https://your-auth-service.com/api/verify
+```
+
+## Request / Response Contract
+
+Alterline sends to your service:
+
+```json
+{
+  "user_id": "alice",
+  "user_token": "optional-token",
+  "parameters": { ...all fields from the original request... }
+}
+```
+
+Your service must return:
+
+```json
+{ "allowed": true }
+```
+```json
+{ "allowed": false, "message": "Optional reason" }
+```
+
+<Warning>
+`allowed` must be explicitly `true`. Any other value, missing field, timeout, or HTTP error results in denial.
+</Warning>
+
+## Error Handling
+
+| Scenario | Result |
+|----------|--------|
+| `allowed: true` | Permitted |
+| `allowed: false` | Denied (403) |
+| Timeout (>5s) | Denied — fail-safe |
+| Connection error | Denied — fail-safe |
+| Non-200 HTTP status | Denied |
+| Invalid/missing JSON | Denied |
+
+All failures are logged with `user_id` for auditing.
+
+## Example Auth Services
+
+<CodeGroup>
+
+```python Python / Flask
+from flask import Flask, request, jsonify
+app = Flask(__name__)
+
+@app.route('/api/verify', methods=['POST'])
+def verify():
+    data = request.get_json()
+    user_id = data.get('user_id')
+    user_token = data.get('user_token')
+
+    if user_token and not is_valid_token(user_token):
+        return jsonify({'allowed': False, 'message': 'Invalid token'})
+
+    if user_id in allowed_users():
+        return jsonify({'allowed': True})
+
+    return jsonify({'allowed': False, 'message': f'{user_id} not authorized'})
+
+app.run(port=8080)
+```
+
+```javascript Node.js / Express
+const express = require('express');
+const app = express();
+app.use(express.json());
+
+app.post('/api/verify', (req, res) => {
+  const { user_id, user_token } = req.body;
+
+  if (!isValidToken(user_token)) {
+    return res.json({ allowed: false, message: 'Invalid token' });
+  }
+
+  res.json({ allowed: true });
+});
+
+app.listen(8080);
+```
+
+```go Go
+func verifyHandler(w http.ResponseWriter, r *http.Request) {
+    var req struct {
+        UserID    string `json:"user_id"`
+        UserToken string `json:"user_token"`
+    }
+    json.NewDecoder(r.Body).Decode(&req)
+
+    allowed := isAuthorized(req.UserID, req.UserToken)
+    json.NewEncoder(w).Encode(map[string]any{
+        "allowed": allowed,
+    })
+}
+```
+
+</CodeGroup>
+
+## Testing Locally
+
+Use the included test server:
+
+```bash
+# Allow all users
+python test_auth_server.py --allow
+
+# Deny all users
+python test_auth_server.py --deny
+
+# Allow specific users
+python test_auth_server.py --allow-users alice,bob
+```
+
+Configure Alterline to point at it:
+```env
+AUTHENTICATION_URL=http://localhost:5001/auth
+```
+
+## Security Tips
+
+- Use HTTPS in production to protect tokens in transit
+- Keep auth responses fast (<500ms) — 5s timeout is enforced
+- Implement rate limiting on your auth service to prevent brute force
+- Log all auth decisions for auditing

@@ -1,0 +1,329 @@
+---
+title: Security Model
+description: 'Understanding Alterline security guarantees'
+---
+
+## Structural Anonymity
+
+Alterline provides **structural anonymity** - security guaranteed by the system architecture, not just application logic.
+
+<Note>
+Even with full access to the source code and system internals, users cannot hear each other's original voices.
+</Note>
+
+## Security Layers
+
+### Layer 1: Room Isolation
+
+**Guarantee**: Users are physically separated into different rooms.
+
+```
+❌ Traditional: All users in room:main
+✅ Alterline:   Alice in user:alice, Bob in user:bob
+```
+
+**Enforcement**: LiveKit server (infrastructure level)
+
+**Attack Resistance**: 
+- Cannot be bypassed by client modifications
+- Requires breaking LiveKit's room isolation
+- Protected by JWT token room restrictions
+
+### Layer 2: Token Permissions
+
+**Guarantee**: Agents have restricted permissions per room.
+
+#### Home Room Tokens
+
+```python
+VideoGrants(
+    room="user:alice",
+    can_subscribe=True,   # ✅ Listen to Alice
+    can_publish=False     # ❌ Cannot leak audio
+)
+```
+
+**Protection**: Home agents physically cannot publish audio (LiveKit enforced).
+
+#### Remote Room Tokens
+
+```python
+VideoGrants(
+    room="user:bob",
+    can_publish=True,     # ✅ Speak synthetic audio  
+    can_subscribe=False   # ❌ Cannot spy on Bob
+)
+```
+
+**Protection**: Remote agents physically cannot hear other users (LiveKit enforced).
+
+### Layer 3: Text-Mediated Communication
+
+**Guarantee**: Only text crosses room boundaries.
+
+```mermaid
+graph LR
+    A[Alice's Voice] -->|Audio| B[agent:alice Home]
+    B -->|STT| C[Text Only]
+    C -->|Network| D[agent:alice Remote]
+    D -->|TTS| E[Synthetic Audio]
+    E --> F[Bob Hears Synthetic]
+    
+    style C fill:#90EE90
+```
+
+**Protection**: 
+- Original audio never leaves home room
+- Network only transmits text
+- Impossible to recover original voice from text
+
+### Layer 4: No Shared Rooms
+
+**Guarantee**: No room contains multiple human users.
+
+```
+Room: user:alice                Room: user:bob
+─────────────────               ──────────────
+✅ alice (human)                ✅ bob (human)
+✅ agent:alice (bot)            ✅ agent:bob (bot)
+✅ agent:bob (bot)              ✅ agent:alice (bot)
+❌ bob (human) NEVER HERE       ❌ alice (human) NEVER HERE
+```
+
+**Protection**: Structural - no mechanism exists for users to join other users' rooms.
+
+## Attack Analysis
+
+### Attack 1: Malicious Client
+
+**Scenario**: Attacker modifies client code to join other rooms.
+
+**Result**: ❌ Fails
+
+**Why**: 
+- User tokens are room-scoped
+- LiveKit rejects join attempts to unauthorized rooms
+- Token validation happens server-side
+
+```python
+# Attacker tries to join Bob's room
+room.connect(url, alice_token, room="user:bob")
+# ❌ LiveKit rejects: Token not valid for user:bob
+```
+
+### Attack 2: Token Manipulation
+
+**Scenario**: Attacker tries to create own token with elevated permissions.
+
+**Result**: ❌ Fails
+
+**Why**:
+- Tokens are signed with API secret (unknown to attacker)
+- LiveKit validates signature before accepting
+- Invalid tokens are rejected
+
+```python
+# Attacker tries to forge token
+fake_token = "eyJhbGc..."
+room.connect(url, fake_token)
+# ❌ LiveKit rejects: Invalid signature
+```
+
+### Attack 3: Agent Compromise
+
+**Scenario**: Attacker compromises agent process to leak raw audio.
+
+**Result**: ⚠️ Limited Impact
+
+**Why**:
+- Home agent has `can_publish=False` (LiveKit enforced)
+- Even compromised, cannot publish audio to remote rooms
+- Would need to compromise LiveKit server itself
+
+```python
+# Compromised home agent tries to publish
+agent.publish_track(raw_audio)
+# ❌ LiveKit rejects: No publish permission
+```
+
+### Attack 4: Network Interception
+
+**Scenario**: Attacker intercepts network traffic between rooms.
+
+**Result**: ❌ No Voice Recovery
+
+**Why**:
+- Only text is transmitted (after STT)
+- Original voice characteristics lost in transcription
+- Cannot recover pitch, tone, accent from text
+- WebRTC streams are encrypted (DTLS-SRTP)
+
+### Attack 5: Recording Remote Agent
+
+**Scenario**: Attacker records agent's output to analyze voice.
+
+**Result**: ✅ Only Gets Synthetic Voice
+
+**Why**:
+- Agents only output synthetic audio (TTS)
+- Original voice never transmitted
+- Synthetic voices don't contain original characteristics
+- This is expected behavior - synthetic audio is what users hear
+
+## Security Properties
+
+### What Alterline Guarantees
+
+<AccordionGroup>
+  <Accordion title="✅ Voice Anonymity">
+    Users never hear each other's real voices. Only synthetic voices are transmitted.
+  </Accordion>
+  
+  <Accordion title="✅ Room Isolation">
+    Users cannot access other users' rooms, even with modified clients.
+  </Accordion>
+  
+  <Accordion title="✅ Permission Enforcement">
+    Agent permissions are enforced by LiveKit, not application code.
+  </Accordion>
+  
+  <Accordion title="✅ No Audio Leakage">
+    Raw audio physically cannot leave home room due to token restrictions.
+  </Accordion>
+  
+  <Accordion title="✅ Structural Security">
+    Security is architectural, not just application-level.
+  </Accordion>
+</AccordionGroup>
+
+### What Alterline Does NOT Guarantee
+
+<AccordionGroup>
+  <Accordion title="⚠️ Metadata Privacy">
+    User IDs, connection times, and communication patterns are visible to server operators.
+  </Accordion>
+  
+  <Accordion title="⚠️ Content Privacy">
+    Transcribed text passes through the server. Use end-to-end encryption for content privacy.
+  </Accordion>
+  
+  <Accordion title="⚠️ Speaker Identification via Timing">
+    Speech patterns and timing could potentially be analyzed for speaker identification.
+  </Accordion>
+  
+  <Accordion title="⚠️ Denial of Service">
+    Malicious users can consume resources. Implement rate limiting and authentication.
+  </Accordion>
+</AccordionGroup>
+
+## Best Practices
+
+### For Developers
+
+<CardGroup cols={2}>
+  <Card title="Use HTTPS" icon="lock">
+    Always use HTTPS in production for API endpoints
+  </Card>
+  <Card title="Validate User IDs" icon="check">
+    Sanitize and validate all user IDs (alphanumeric, 3-50 chars)
+  </Card>
+  <Card title="Implement Authentication" icon="key">
+    Use the authentication URL feature to control access
+  </Card>
+  <Card title="Monitor Agents" icon="eye">
+    Implement health checks and auto-restart for agents
+  </Card>
+  <Card title="Rate Limiting" icon="gauge">
+    Limit connection attempts to prevent abuse
+  </Card>
+  <Card title="Audit Logs" icon="file-lines">
+    Log all connections and disconnections for security audits
+  </Card>
+</CardGroup>
+
+### For Operators
+
+<Steps>
+  <Step title="Secure LiveKit Server">
+    - Use strong API keys and secrets
+    - Enable HTTPS/WSS for LiveKit connections
+    - Restrict network access to LiveKit server
+  </Step>
+  
+  <Step title="Protect API Keys">
+    - Store AssemblyAI and Cartesia keys securely
+    - Use environment variables, never hardcode
+    - Rotate keys regularly
+  </Step>
+  
+  <Step title="Enable Authentication">
+    - Configure `AUTHENTICATION_URL` in production
+    - Implement proper user authorization
+    - Use short-lived tokens
+  </Step>
+  
+  <Step title="Monitor System">
+    - Track active users and agents
+    - Monitor resource usage
+    - Set up alerting for anomalies
+  </Step>
+</Steps>
+
+## Threat Model Summary
+
+| Threat | Likelihood | Impact | Mitigation |
+|--------|-----------|---------|------------|
+| Voice leakage via client | Low | High | Room isolation + token scoping |
+| Voice leakage via agent | Very Low | High | Publish permissions + token scoping |
+| Metadata analysis | Medium | Low | Use authentication + minimize logs |
+| DoS via connections | Medium | Medium | Rate limiting + authentication |
+| Token forgery | Very Low | High | Signed JWT + server validation |
+| Network interception | Low | Low | Text-only transmission + DTLS-SRTP |
+
+## Compliance Considerations
+
+### GDPR / Privacy Regulations
+
+<Warning>
+Alterline does not automatically comply with privacy regulations. Consider:
+- User consent for voice processing
+- Data retention policies
+- Right to deletion
+- Processing location (EU vs US servers)
+</Warning>
+
+### Recommendations
+
+1. **Consent**: Get explicit consent before processing voice data
+2. **Retention**: Don't store transcripts longer than necessary
+3. **Deletion**: Implement user data deletion endpoints
+4. **Transparency**: Document what data is processed and where
+5. **Audit**: Maintain logs for compliance verification
+
+## Security Checklist
+
+Before deploying to production:
+
+- [ ] All API endpoints use HTTPS
+- [ ] LiveKit server uses WSS (secure WebSocket)
+- [ ] Authentication URL is configured
+- [ ] Strong API keys are set (min 32 chars)
+- [ ] CORS origins are restricted
+- [ ] Rate limiting is enabled
+- [ ] Health monitoring is configured
+- [ ] Audit logging is enabled
+- [ ] API keys are in environment variables
+- [ ] `.env` is in `.gitignore`
+- [ ] User consent mechanism is implemented
+- [ ] Data retention policy is defined
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="Authentication" icon="key" href="/authentication/overview">
+    Set up authentication for production
+  </Card>
+  <Card title="Client Integration" icon="code" href="/client-integration/overview">
+    Build secure client applications
+  </Card>
+</CardGroup>

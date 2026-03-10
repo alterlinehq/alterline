@@ -1,0 +1,82 @@
+---
+title: Introduction
+description: 'Real-time voice anonymization service using LiveKit Bridge Agents'
+---
+
+# Alterline - Voice Anonymization Service
+
+Alterline is a Python + Flask application that provides real-time voice anonymization using LiveKit Bridge Agents. Each user gets their own private room, and their voice is converted to synthetic speech via STT→TTS pipeline, ensuring complete anonymity.
+
+## Features
+
+<CardGroup cols={2}>
+  <Card title="Bridge Agent Architecture" icon="diagram-project">
+    Each user has a private room with a dedicated bridge agent
+  </Card>
+  <Card title="Structural Anonymity" icon="shield-halved">
+    No users share rooms; raw audio never crosses room boundaries
+  </Card>
+  <Card title="STT→TTS Pipeline" icon="waveform-lines">
+    Speech-to-Text followed by Text-to-Speech for complete voice replacement
+  </Card>
+  <Card title="Multi-Room Bridging" icon="network-wired">
+    Bridge agents connect multiple private rooms for group communication
+  </Card>
+</CardGroup>
+
+## Core Principles
+
+<AccordionGroup>
+  <Accordion title="One Room Per User">
+    Each user joins only their own private room with format `user:{user_id}`
+  </Accordion>
+  
+  <Accordion title="No Shared Rooms">
+    No room ever contains more than one human user
+  </Accordion>
+  
+  <Accordion title="Agent Bridging">
+    Bridge agents connect multiple private rooms for communication
+  </Accordion>
+  
+  <Accordion title="Text-Mediated Communication">
+    All cross-room communication is text-mediated (STT → TTS)
+  </Accordion>
+  
+  <Accordion title="Synthetic Audio Only">
+    Users never hear raw audio from other users
+  </Accordion>
+</AccordionGroup>
+
+## How It Works
+
+```
+Room: user:alice           Room: user:bob
+────────────────           ──────────────
+alice (human)              bob (human)
+agent:alice (local)        agent:bob (local)
+agent:bob (remote)         agent:alice (remote)
+```
+
+**Communication Flow:**
+1. Alice speaks in her private room `user:alice`
+2. Her local agent `agent:alice` listens (STT)
+3. Agent converts speech to text
+4. Agent joins Bob's room `user:bob` as a remote agent
+5. Agent synthesizes speech (TTS) from text
+6. Agent publishes synthetic audio in Bob's room
+7. Bob hears only the synthetic voice, never Alice's real voice
+
+## Quick Start
+
+<Card title="Get Started" icon="rocket" href="/quickstart">
+  Jump right in with our quickstart guide
+</Card>
+
+## Technology Stack
+
+- **Backend**: Python 3.10+ with Flask
+- **Real-time Communication**: LiveKit WebRTC
+- **Speech-to-Text**: AssemblyAI
+- **Text-to-Speech**: Cartesia Sonic 3
+- **Voice Processing**: LiveKit Agents Framework

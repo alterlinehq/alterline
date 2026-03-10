@@ -1,0 +1,31 @@
+[[source]]
+url = "https://pypi.org/simple"
+verify_ssl = true
+name = "pypi"
+
+[packages]
+flask = "*"
+flask-cors = "*"
+livekit = "*"
+livekit-agents = "*"
+python-dotenv = "*"
+numpy = "*"
+bcrypt = "*"
+requests = "*"
+sounddevice = "*"
+assemblyai = "*"
+cartesia = "*"
+websockets = "*"
+scipy = "*"
+gunicorn = "*"
+redis = "*"
+livekit-api = "*"
+miniaudio = "*"
+
+[dev-packages]
+pytest = "*"
+pytest-flask = "*"
+responses = "*"
+
+[requires]
+python_version = "3.11"
