@@ -1,0 +1,71 @@
+{
+  "$schema": "https://mintlify.com/schema.json",
+  "name": "Alterline",
+  "logo": {
+    "dark": "/logo/dark.svg",
+    "light": "/logo/light.svg"
+  },
+  "favicon": "/favicon.svg",
+  "colors": {
+    "primary": "#0D9373",
+    "light": "#07C983",
+    "dark": "#0D9373",
+    "anchors": {
+      "from": "#0D9373",
+      "to": "#07C983"
+    }
+  },
+  "topbarLinks": [
+    {
+      "name": "GitHub",
+      "url": "https://github.com/alterlinehq/alterline"
+    }
+  ],
+  "topbarCtaButton": {
+    "name": "Get Started",
+    "url": "https://github.com/alterlinehq/alterline"
+  },
+  "anchors": [
+    {
+      "name": "GitHub",
+      "icon": "github",
+      "url": "https://github.com/alterlinehq/alterline"
+    }
+  ],
+  "navigation": [
+    {
+      "group": "Getting Started",
+      "pages": [
+        "introduction",
+        "quickstart"
+      ]
+    },
+    {
+      "group": "Architecture",
+      "pages": [
+        "architecture/overview",
+        "architecture/security"
+      ]
+    },
+    {
+      "group": "Integration",
+      "pages": [
+        "client-integration/overview",
+        "authentication/overview",
+        "api-reference/introduction"
+      ]
+    },
+    {
+      "group": "Advanced",
+      "pages": [
+        "advanced/cli-tool",
+        "advanced/echo-mode",
+        "advanced/voice-assignment",
+        "advanced/stt-tts"
+      ]
+    }
+  ],
+  "footerSocials": {
+    "github": "https://github.com/alterlinehq/alterline"
+  }
+}

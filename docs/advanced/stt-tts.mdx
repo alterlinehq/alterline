@@ -1,0 +1,368 @@
+---
+title: Speech-to-Text & Text-to-Speech
+description: 'Understanding the STT→TTS pipeline'
+---
+
+## Overview
+
+Alterline uses a **STT→TTS pipeline** to achieve voice anonymization:
+
+1. **Speech-to-Text (STT)**: Convert user's voice to text
+2. **Text transmission**: Send text across rooms (not audio)
+3. **Text-to-Speech (TTS)**: Generate synthetic speech from text
+
+## Why STT→TTS?
+
+<CardGroup cols={2}>
+  <Card title="Complete Anonymity" icon="shield">
+    Original voice characteristics are lost
+  </Card>
+  <Card title="Irreversible" icon="lock">
+    Cannot recover original voice from text
+  </Card>
+  <Card title="Natural Speech" icon="waveform">
+    TTS sounds more natural than voice effects
+  </Card>
+  <Card title="Text-Mediated" icon="message">
+    Easy to add features like translation, filtering
+  </Card>
+</CardGroup>
+
+## Speech-to-Text (AssemblyAI)
+
+### Service
+
+Alterline uses **AssemblyAI** for real-time speech recognition.
+
+### Features
+
+- **Real-time streaming**: Low-latency transcription
+- **High accuracy**: 90%+ word accuracy
+- **Auto-punctuation**: Adds punctuation automatically
+- **Speaker diarization**: Can distinguish speakers (not used)
+- **Custom vocabulary**: Can add domain-specific terms
+
+### Configuration
+
+```env
+ASSEMBLYAI_API_KEY=your-api-key
+
+# Time-based streaming configuration
+STT_PARTIAL_TIMEOUT=3.0          # Force transcript finalization every 3 seconds
+STT_MIN_CONFIDENCE=0.0           # Minimum confidence threshold (0.0-1.0)
+```
+
+Get your key at [AssemblyAI](https://www.assemblyai.com/)
+
+### Time-Based Streaming
+
+Alterline supports **time-based streaming** to improve latency during long utterances:
+
+- **Default timeout**: 3 seconds (configurable via `STT_PARTIAL_TIMEOUT`)
+- **Behavior**: If user speaks continuously for more than 3 seconds, the system automatically finalizes and sends the transcript
+- **Diff-only**: Only new content (diff) is sent after timeout, reducing redundancy
+- **Lower latency**: Users hear partial responses faster during long monologues
+
+**Example**:
+```
+User speaks for 10 seconds continuously:
+- At 3s: First chunk sent to TTS ("Hello, I wanted to tell you about...")
+- At 6s: Second chunk sent to TTS ("my trip to the mountains...")
+- At 9s: Third chunk sent to TTS ("where I saw amazing views...")
+- On pause: Final chunk sent
+```
+
+This significantly reduces latency for longer utterances while maintaining natural conversation flow.
+
+### Implementation
+
+```python
+from assemblyai import AssemblyAISpeechRecognizer
+
+recognizer = AssemblyAISpeechRecognizer(
+    api_key=os.getenv("ASSEMBLYAI_API_KEY"),
+    sample_rate=16000,
+    channels=1
+)
+
+# Stream audio chunks
+for audio_chunk in microphone_stream:
+    transcript = recognizer.process(audio_chunk)
+    if transcript.is_final:
+        # Send to TTS
+        text = transcript.text
+        synthesize_speech(text)
+```
+
+### Sample Rate
+
+- **Input**: 16kHz (AssemblyAI requirement)
+- **Microphone**: Usually 48kHz
+- **Conversion**: Automatic resampling by agent
+
+## Text-to-Speech (Cartesia)
+
+### Service
+
+Alterline uses **Cartesia Sonic 3** for ultra-fast speech synthesis.
+
+### Features
+
+- **Ultra-low latency**: <500ms for short phrases
+- **Natural voices**: Human-like prosody
+- **Streaming TTS**: Generate audio on-the-fly
+- **Multiple voices**: 4+ voices available
+- **High quality**: 48kHz output
+
+### Configuration
+
+```env
+CARTESIA_API_KEY=your-api-key
+```
+
+Get your key at [Cartesia](https://cartesia.ai/)
+
+### Implementation
+
+```python
+from cartesia import CartesiaSpeechSynthesizer
+
+synthesizer = CartesiaSpeechSynthesizer(
+    api_key=os.getenv("CARTESIA_API_KEY"),
+    voice_id="a0e99841-438c-4a64-b679-ae501e7d6091",
+    sample_rate=48000
+)
+
+# Generate speech from text
+audio_stream = synthesizer.synthesize(
+    text="Hello, how are you?",
+    streaming=True
+)
+
+# Publish to LiveKit
+for audio_chunk in audio_stream:
+    publish_to_track(audio_chunk)
+```
+
+### Sample Rate
+
+- **Output**: 48kHz (high quality)
+- **Format**: PCM 16-bit
+- **Channels**: Mono (1 channel)
+
+## Pipeline Flow
+
+```mermaid
+graph LR
+    A[User Speaks] -->|48kHz Raw| B[Microphone]
+    B -->|Resample| C[16kHz Audio]
+    C -->|Stream| D[AssemblyAI STT]
+    D -->|Transcript| E[Text]
+    E -->|Network| F[Cartesia TTS]
+    F -->|48kHz Synthetic| G[Other Users Hear]
+```
+
+## Latency Breakdown
+
+Typical latency from speaking to hearing:
+
+| Stage | Time | Cumulative |
+|-------|------|------------|
+| Microphone capture | ~20ms | 20ms |
+| Audio buffering | ~50ms | 70ms |
+| STT processing | 200-500ms | 270-570ms |
+| Network transmission | 10-50ms | 280-620ms |
+| TTS generation | 200-500ms | 480-1120ms |
+| Audio playback | ~20ms | 500-1140ms |
+
+**Total**: 0.5-1.2 seconds typical
+
+## Optimization Tips
+
+<CardGroup cols={2}>
+  <Card title="Streaming Mode" icon="water">
+    Use streaming STT and TTS for lower latency
+  </Card>
+  <Card title="Sentence Boundary" icon="pause">
+    Don't wait for complete sentences if real-time is critical
+  </Card>
+  <Card title="Pre-warming" icon="fire">
+    Keep connections to STT/TTS services alive
+  </Card>
+  <Card title="Regional Services" icon="globe">
+    Use services in same region as LiveKit server
+  </Card>
+</CardGroup>
+
+## Alternative Services
+
+### STT Alternatives
+
+| Service | Latency | Accuracy | Cost |
+|---------|---------|----------|------|
+| **AssemblyAI** | Low | High | $$ |
+| OpenAI Whisper | Medium | Very High | Free (self-host) |
+| Deepgram | Very Low | High | $$ |
+| Google STT | Low | High | $$$ |
+| Azure Speech | Low | High | $$ |
+
+### TTS Alternatives
+
+| Service | Latency | Quality | Cost |
+|---------|---------|---------|------|
+| **Cartesia** | Very Low | High | $$ |
+| ElevenLabs | Medium | Very High | $$$ |
+| Google TTS | Low | High | $$ |
+| Azure Speech | Low | High | $$ |
+| Amazon Polly | Medium | Good | $ |
+| OpenAI TTS | Medium | High | $$ |
+
+## Swapping Services
+
+### Using Different STT
+
+Modify `bridge_agent.py`:
+
+```python
+# Instead of AssemblyAI
+from your_stt_service import YourSTT
+
+class BridgeAgent:
+    def __init__(self):
+        self.stt = YourSTT(
+            api_key=os.getenv("YOUR_STT_KEY"),
+            sample_rate=16000
+        )
+```
+
+### Using Different TTS
+
+Modify `bridge_agent.py`:
+
+```python
+# Instead of Cartesia
+from your_tts_service import YourTTS
+
+class BridgeAgent:
+    def __init__(self):
+        self.tts = YourTTS(
+            api_key=os.getenv("YOUR_TTS_KEY"),
+            voice="your-voice-id"
+        )
+```
+
+## Cost Estimation
+
+### AssemblyAI Pricing
+
+- **Real-time STT**: ~$0.00025/second
+- **1 hour conversation**: ~$0.90
+- **Monthly (100 users @ 2hrs each)**: ~$180
+
+### Cartesia Pricing
+
+- **TTS generation**: ~$0.005/1000 chars
+- **Average speech**: ~150 chars/minute
+- **1 hour conversation**: ~$0.45
+- **Monthly (100 users @ 2hrs each)**: ~$90
+
+### Total Monthly Cost
+
+For 100 users, 2 hours each:
+- STT: ~$180
+- TTS: ~$90
+- **Total**: ~$270/month
+
+<Note>
+Prices are estimates. Check service websites for current pricing.
+</Note>
+
+## Quality Settings
+
+### STT Quality
+
+```python
+recognizer = AssemblyAISpeechRecognizer(
+    api_key=key,
+    sample_rate=16000,      # Higher = better quality
+    language="en",           # Specify language
+    punctuate=True,         # Add punctuation
+    format_text=True        # Format numbers, dates
+)
+```
+
+### TTS Quality
+
+```python
+synthesizer = CartesiaSpeechSynthesizer(
+    api_key=key,
+    voice_id=voice,
+    sample_rate=48000,      # Higher = better quality
+    speed=1.0,              # Speaking speed (0.5-2.0)
+    emotion="neutral"       # Voice emotion
+)
+```
+
+## Troubleshooting
+
+<AccordionGroup>
+  <Accordion title="STT not working">
+    **Symptoms**: No transcription, silence
+    
+    **Check**:
+    - AssemblyAI API key is valid
+    - Microphone audio is being captured
+    - Audio format is correct (16kHz, mono)
+    - Network connectivity to AssemblyAI
+    - Check logs for API errors
+  </Accordion>
+  
+  <Accordion title="TTS not working">
+    **Symptoms**: No audio output
+    
+    **Check**:
+    - Cartesia API key is valid
+    - Voice ID is correct
+    - Network connectivity to Cartesia
+    - Agent has publish permissions
+    - Check logs for API errors
+  </Accordion>
+  
+  <Accordion title="Poor transcription quality">
+    **Solutions**:
+    - Improve microphone quality
+    - Reduce background noise
+    - Speak clearly and at normal pace
+    - Check microphone levels (not too loud/quiet)
+    - Use AssemblyAI custom vocabulary
+  </Accordion>
+  
+  <Accordion title="Robotic TTS voice">
+    **Solutions**:
+    - Try different voice IDs
+    - Adjust speaking speed
+    - Add punctuation to text
+    - Use premium TTS service (ElevenLabs)
+    - Check sample rate is 48kHz
+  </Accordion>
+  
+  <Accordion title="High latency">
+    **Solutions**:
+    - Use streaming mode for STT/TTS
+    - Deploy services in same region
+    - Optimize network path
+    - Reduce audio buffer sizes
+    - Consider faster services (Deepgram, Cartesia)
+  </Accordion>
+</AccordionGroup>
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="Bridge Agents" icon="robot" href="/architecture/bridge-agents">
+    How agents use STT/TTS
+  </Card>
+  <Card title="Voice Assignment" icon="microphone-lines" href="/advanced/voice-assignment">
+    How voices are assigned
+  </Card>
+</CardGroup>

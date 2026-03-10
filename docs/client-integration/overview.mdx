@@ -1,0 +1,167 @@
+---
+title: Client Integration
+description: 'Build a client application on top of Alterline'
+---
+
+## Overview
+
+Your client needs to do four things:
+
+<Steps>
+  <Step title="Request a token">POST to `/api/users/connect`</Step>
+  <Step title="Connect to LiveKit">Use the returned token and URL</Step>
+  <Step title="Publish your microphone">Publish to your private room</Step>
+  <Step title="Subscribe to agents">Play audio only from `agent:*` identities</Step>
+</Steps>
+
+## Rules
+
+**Always:**
+- Connect only to `user:{your_id}` with the token you received
+- Subscribe and play audio only from participants whose identity starts with `agent:`
+- Call `/api/users/{id}/disconnect` when done
+
+**Never:**
+- Join other users' rooms
+- Subscribe to tracks from non-agent participants
+- Play back your own raw microphone audio
+
+## Complete Example
+
+<CodeGroup>
+
+```typescript JavaScript / TypeScript
+import { Room, RoomEvent, Track } from 'livekit-client';
+
+class AlterlineClient {
+  private room: Room;
+  private userId: string;
+
+  async connect(userId: string, serverUrl = 'http://localhost:4001') {
+    this.userId = userId;
+
+    // 1. Get token
+    const res = await fetch(`${serverUrl}/api/users/connect`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ user_id: userId }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error);
+
+    // 2. Connect to LiveKit
+    this.room = new Room();
+    this.room.on(RoomEvent.TrackSubscribed, (track, _pub, participant) => {
+      if (participant.identity.startsWith('agent:') && track.kind === Track.Kind.Audio) {
+        const el = document.createElement('audio');
+        el.autoplay = true;
+        track.attach(el);
+      }
+    });
+    await this.room.connect(data.livekit_url, data.token);
+
+    // 3. Publish microphone
+    await this.room.localParticipant.setMicrophoneEnabled(true);
+  }
+
+  async disconnect(serverUrl = 'http://localhost:4001') {
+    await this.room?.disconnect();
+    await fetch(`${serverUrl}/api/users/${this.userId}/disconnect`, { method: 'POST' });
+  }
+}
+
+const client = new AlterlineClient();
+await client.connect('alice');
+```
+
+```python Python
+import asyncio, requests
+from livekit import rtc
+
+class AlterlineClient:
+    async def connect(self, user_id: str, server_url='http://localhost:4001'):
+        self.user_id = user_id
+
+        # 1. Get token
+        data = requests.post(f'{server_url}/api/users/connect',
+                             json={'user_id': user_id}).json()
+
+        # 2. Connect to LiveKit
+        self.room = rtc.Room()
+
+        @self.room.on('track_subscribed')
+        def on_track(track, _pub, participant):
+            if participant.identity.startswith('agent:'):
+                print(f'Hearing from: {participant.identity}')
+                # play track…
+
+        await self.room.connect(data['livekit_url'], data['token'])
+
+        # 3. Publish microphone
+        source = rtc.AudioSource(48000, 1)
+        track = rtc.LocalAudioTrack.create_audio_track('mic', source)
+        await self.room.local_participant.publish_track(track)
+
+    async def disconnect(self, server_url='http://localhost:4001'):
+        await self.room.disconnect()
+        requests.post(f'{server_url}/api/users/{self.user_id}/disconnect')
+```
+
+</CodeGroup>
+
+## Track Identification
+
+| Identity | Type | Subscribe? |
+|----------|------|-----------|
+| `alice` | You | — (local) |
+| `agent:alice` | Your home agent | No (same room, mute) |
+| `agent:bob` | Bob's voice | ✅ Yes |
+| `agent:charlie` | Charlie's voice | ✅ Yes |
+
+Always filter: `participant.identity.startsWith('agent:')` before attaching audio.
+
+## Platform Support
+
+Alterline works with any [LiveKit SDK](https://docs.livekit.io/reference/):
+
+| Platform | Library |
+|----------|---------|
+| Web (JS/TS) | `livekit-client` |
+| React Native | `@livekit/react-native` |
+| Python | `livekit` |
+| iOS / macOS | `LiveKit-iOS` |
+| Android | `livekit-android` |
+
+## Testing Your Integration
+
+**Room isolation check:**
+```javascript
+console.log(room.name);                         // user:alice
+console.log(room.localParticipant.identity);    // alice
+
+room.remoteParticipants.forEach(p => {
+  console.assert(p.identity.startsWith('agent:'), 'Non-agent in room!');
+});
+```
+
+**Integration test checklist:**
+- [ ] User connects and room name is `user:{id}`
+- [ ] Microphone publishes without errors
+- [ ] Only `agent:*` participants appear in room
+- [ ] Audio plays from agent tracks
+- [ ] No raw audio heard from other humans
+- [ ] Disconnect cleans up properly
+
+## Common Issues
+
+<AccordionGroup>
+  <Accordion title="No audio playback">
+    Verify `autoplay=true` on audio elements. Browsers require a user gesture before allowing autoplay — call `connect()` inside a button click handler.
+  </Accordion>
+  <Accordion title="Microphone not publishing">
+    Check mic permissions are granted and the device isn't in use by another app.
+  </Accordion>
+  <Accordion title="Connection drops">
+    Listen for `RoomEvent.Reconnecting` — LiveKit handles reconnection automatically. Ensure tokens haven't expired (check `expires_at` in the connect response).
+  </Accordion>
+</AccordionGroup>

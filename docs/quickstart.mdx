@@ -1,0 +1,149 @@
+---
+title: Quickstart
+description: 'Get up and running with Alterline in minutes'
+---
+
+## Prerequisites
+
+- Python 3.10+, Linux/macOS/Windows, 2GB RAM
+- A running [LiveKit](https://livekit.io) server (cloud or self-hosted)
+- [AssemblyAI](https://www.assemblyai.com) API key (STT)
+- [Cartesia](https://cartesia.ai) API key (TTS)
+
+## Installation
+
+<Steps>
+  <Step title="Clone the Repository">
+    ```bash
+    git clone https://github.com/alterlinehq/alterline.git
+    cd alterline
+    ```
+  </Step>
+
+  <Step title="Install Dependencies">
+    <Tabs>
+      <Tab title="pipenv (recommended)">
+        ```bash
+        pip install pipenv
+        pipenv install
+        pipenv shell
+        ```
+      </Tab>
+      <Tab title="pip">
+        ```bash
+        python -m venv venv
+        source venv/bin/activate  # Windows: venv\Scripts\activate
+        pip install -r requirements.txt
+        ```
+      </Tab>
+    </Tabs>
+  </Step>
+
+  <Step title="Configure Environment">
+    ```bash
+    cp .env.example .env
+    ```
+
+    Edit `.env` with your credentials:
+
+    ```env
+    LIVEKIT_URL=wss://your-instance.livekit.cloud
+    LIVEKIT_API_KEY=your-api-key
+    LIVEKIT_API_SECRET=your-api-secret
+
+    ASSEMBLYAI_API_KEY=your-assemblyai-key
+    CARTESIA_API_KEY=your-cartesia-key
+
+    SECRET_KEY=your-secret-key
+    HOST=0.0.0.0
+    PORT=4001
+
+    # Optional
+    # AUTHENTICATION_URL=https://your-auth-service.com/verify
+    # CORS_ORIGINS=http://localhost:3000,https://your-frontend.com
+    ```
+
+    <Note>Never commit `.env` to version control.</Note>
+  </Step>
+
+  <Step title="Start the Server">
+    ```bash
+    python app.py
+    ```
+
+    Verify it's running:
+    ```bash
+    curl http://localhost:4001/
+    ```
+
+    Expected:
+    ```json
+    {"service": "Alterline Voice Anonymization", "status": "running"}
+    ```
+  </Step>
+</Steps>
+
+## Test with CLI
+
+```bash
+# Solo echo test (hear your own anonymized voice)
+python alterline.py connect --user alice --echo
+
+# Create a line and connect
+python alterline.py connect --user alice --create-line
+
+# Join an existing line
+python alterline.py connect --user bob --line abc123def
+```
+
+## LiveKit Setup
+
+<Tabs>
+  <Tab title="LiveKit Cloud">
+    Sign up at [cloud.livekit.io](https://cloud.livekit.io) to get your API key, API secret, and WebSocket URL.
+  </Tab>
+  <Tab title="Self-Hosted">
+    ```bash
+    curl -sSL https://get.livekit.io | bash
+    livekit-server --dev
+    # Default URL: ws://localhost:7880
+    ```
+  </Tab>
+</Tabs>
+
+## Troubleshooting
+
+<AccordionGroup>
+  <Accordion title="Import errors">
+    Ensure dependencies are installed and the virtual environment is active:
+    ```bash
+    pipenv install && pipenv shell
+    ```
+  </Accordion>
+  <Accordion title="LiveKit connection failed">
+    Verify `LIVEKIT_URL` is correct and the server is reachable. WebSocket connections must be allowed by your firewall.
+  </Accordion>
+  <Accordion title="API key errors">
+    Check that all keys are set in `.env` and the file is in the project root.
+  </Accordion>
+  <Accordion title="Port already in use">
+    Change `PORT=4002` in `.env`.
+  </Accordion>
+</AccordionGroup>
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="Architecture" icon="sitemap" href="/architecture/overview">
+    How bridge agents work
+  </Card>
+  <Card title="Client Integration" icon="code" href="/client-integration/overview">
+    Build your client
+  </Card>
+  <Card title="API Reference" icon="book" href="/api-reference/introduction">
+    REST API docs
+  </Card>
+  <Card title="Authentication" icon="shield" href="/authentication/overview">
+    Secure your deployment
+  </Card>
+</CardGroup>

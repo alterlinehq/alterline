@@ -1,0 +1,295 @@
+---
+title: Echo Mode
+description: 'Single-user testing with voice feedback'
+---
+
+## What is Echo Mode?
+
+Echo mode allows you to test the STT→TTS pipeline by yourself, without needing multiple users. You hear your own voice transformed through the anonymization system.
+
+<Info>
+Echo mode is for **testing only**. Don't use in production multi-user scenarios.
+</Info>
+
+## How It Works
+
+### Normal Mode (Multi-User)
+
+```mermaid
+graph LR
+    A[Alice Speaks] -->|Mic| B[agent:alice Home]
+    B -->|STT| C[Text]
+    C -->|Network| D[agent:alice in Bob's Room]
+    D -->|TTS| E[Bob Hears Synthetic]
+```
+
+Alice doesn't hear herself, only Bob hears Alice's synthetic voice.
+
+### Echo Mode (Single-User)
+
+```mermaid
+graph LR
+    A[Alice Speaks] -->|Mic| B[agent:alice Home]
+    B -->|STT| C[Text]
+    C -->|Local| D[agent:alice Home]
+    D -->|TTS| E[Alice Hears Synthetic]
+```
+
+Alice hears her own synthetic voice back.
+
+## Enabling Echo Mode
+
+### Via API
+
+```json
+POST /api/users/connect
+
+{
+  "user_id": "test-user",
+  "echo_mode": true
+}
+```
+
+### Via CLI
+
+```bash
+python alterline.py connect --user test --echo
+```
+
+## What Changes in Echo Mode
+
+| Aspect | Normal Mode | Echo Mode |
+|--------|-------------|-----------|
+| Home agent publish | ❌ Cannot publish | ✅ Can publish synthetic audio |
+| Hear own voice | ❌ No | ✅ Yes (synthetic) |
+| Hear peers | ✅ Yes | ✅ Yes (if any) |
+| Use case | Production | Testing |
+
+## Use Cases
+
+<CardGroup cols={2}>
+  <Card title="Voice Quality Testing" icon="ear-listen">
+    Test how well STT→TTS preserves meaning
+  </Card>
+  <Card title="Pipeline Verification" icon="check">
+    Ensure STT and TTS services work correctly
+  </Card>
+  <Card title="Solo Development" icon="user">
+    Develop and debug without multiple users
+  </Card>
+  <Card title="Demos" icon="presentation-screen">
+    Demonstrate the system to stakeholders
+  </Card>
+  <Card title="Latency Testing" icon="clock">
+    Measure end-to-end processing time
+  </Card>
+  <Card title="Voice Selection" icon="microphone-lines">
+    Try different synthetic voices
+  </Card>
+</CardGroup>
+
+## Example: CLI Echo Session
+
+```bash
+$ python alterline.py connect --user test --echo
+
+🚀 Alterline Voice Anonymization CLI
+════════════════════════════════════
+
+Echo Mode: ENABLED
+You will hear your own altered voice
+
+✓ Connected successfully
+✓ Room: user:test
+✓ Echo mode active
+
+🎤 Speak to hear your altered voice...
+
+[10:45:00] 🎤 You: "Hello, this is a test"
+[10:45:01] 🔊 Echo: "Hello, this is a test" (synthetic)
+
+[10:45:05] 🎤 You: "Testing voice quality"
+[10:45:06] 🔊 Echo: "Testing voice quality" (synthetic)
+```
+
+## Example: API Echo Session
+
+```javascript
+// Connect with echo mode
+const response = await fetch('http://server/api/users/connect', {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({
+    user_id: 'test-user',
+    echo_mode: true
+  })
+});
+
+const data = await response.json();
+console.log('Echo mode:', data.echo_mode);  // true
+
+// Connect to LiveKit
+const room = new Room();
+await room.connect(data.livekit_url, data.token);
+
+// Publish microphone
+await room.localParticipant.enableMicrophone();
+
+// Listen for your own synthetic voice
+room.on('trackSubscribed', (track, publication, participant) => {
+  if (participant.identity === data.agent_identity) {
+    console.log('Hearing my own synthetic voice!');
+    track.attach(audioElement);
+  }
+});
+```
+
+## Technical Details
+
+### Token Modifications
+
+In echo mode, the home agent receives modified permissions:
+
+**Normal Home Agent:**
+```python
+VideoGrants(
+    room="user:alice",
+    can_subscribe=True,
+    can_publish=False  # Listen only
+)
+```
+
+**Echo Mode Home Agent:**
+```python
+VideoGrants(
+    room="user:alice",
+    can_subscribe=True,
+    can_publish=True   # Can speak back
+)
+```
+
+### Agent Behavior
+
+In echo mode:
+1. Agent subscribes to your microphone (same as normal)
+2. Agent runs STT on your speech (same as normal)
+3. Agent runs TTS on transcribed text (same as normal)
+4. **NEW**: Agent publishes synthetic audio to YOUR room
+5. You subscribe to agent's track and hear synthetic voice
+
+## Latency Measurement
+
+Echo mode helps measure system latency:
+
+```python
+import time
+
+# Start speaking
+start = time.time()
+print("Speaking: Hello world")
+
+# When you hear echo
+end = time.time()
+latency = end - start
+
+print(f"Total latency: {latency:.2f}s")
+# Typical: 0.5-1.5 seconds (STT + TTS + network)
+```
+
+## Limitations
+
+<Warning>
+Echo mode has some limitations:
+</Warning>
+
+1. **Not for production**: Adds extra load on your agent
+2. **Different from real use**: Normal users don't hear themselves
+3. **Feedback risk**: If using speakers, may create audio feedback loop
+4. **Single user focus**: Doesn't test multi-user coordination
+
+## Best Practices
+
+<CardGroup cols={2}>
+  <Card title="Use Headphones" icon="headphones">
+    Prevents audio feedback loops
+  </Card>
+  <Card title="Test STT/TTS" icon="flask">
+    Verify services are working correctly
+  </Card>
+  <Card title="Measure Latency" icon="stopwatch">
+    Time the round-trip to optimize
+  </Card>
+  <Card title="Don't Use in Prod" icon="ban">
+    Disable for real multi-user scenarios
+  </Card>
+</CardGroup>
+
+## Troubleshooting
+
+<AccordionGroup>
+  <Accordion title="Hearing raw voice, not synthetic">
+    **Problem**: You hear your original voice, not altered.
+    
+    **Solution**:
+    - Disable local microphone playback in your OS
+    - Mute your microphone in the audio player
+    - Only play audio from agent tracks
+  </Accordion>
+  
+  <Accordion title="Not hearing any echo">
+    **Problem**: No audio playback at all.
+    
+    **Solution**:
+    - Verify agent joined your room
+    - Check you're subscribed to agent tracks
+    - Verify STT/TTS services are configured
+    - Check server logs for errors
+  </Accordion>
+  
+  <Accordion title="Audio feedback loop">
+    **Problem**: Increasing echo/squealing sound.
+    
+    **Solution**:
+    - Use headphones instead of speakers
+    - Reduce volume
+    - Enable echo cancellation
+    - Mute when not testing
+  </Accordion>
+  
+  <Accordion title="Very long delay">
+    **Problem**: >2 second delay in echo.
+    
+    **Solution**:
+    - Check STT/TTS service latency
+    - Verify network connectivity
+    - Use streaming STT/TTS (not batch)
+    - Check CPU usage on agent
+  </Accordion>
+</AccordionGroup>
+
+## Disabling Echo Mode
+
+To return to normal mode:
+
+```bash
+# Disconnect
+POST /api/users/test/disconnect
+
+# Reconnect without echo
+POST /api/users/connect
+{
+  "user_id": "test",
+  "echo_mode": false  // or omit
+}
+```
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="CLI Tool" icon="terminal" href="/advanced/cli-tool">
+    Use the CLI for easy testing
+  </Card>
+  <Card title="STT/TTS" icon="microphone-lines" href="/advanced/stt-tts">
+    Learn about speech processing
+  </Card>
+</CardGroup>

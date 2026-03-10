@@ -1,0 +1,75 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+pip-wheel-metadata/
+share/python-wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+PYTHON
+
+# Virtual Environment
+venv/
+env/
+ENV/
+env.bak/
+venv.bak/
+.venv
+.vast_instance_id
+
+# Flask
+instance/
+.webassets-cache
+
+# Environment variables
+.env
+.env.local
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+
+# RVC voice models
+voices/
+*.pth
+*.index
+
+# Deployment infrastructure (platform-specific)
+fly.toml
+deploy.sh
+
+# Private scripts
+scripts/
+
+# Build scripts
+rvc_service/build.sh
+rvc_service/build-base.sh
+rvc_service/vast.sh
+rvc_service/.vast_instance_id
+
+# Node (legacy)
+node_modules/
+package-lock.json
+demo_output.txt
